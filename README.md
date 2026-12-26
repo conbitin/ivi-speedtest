@@ -41,6 +41,21 @@ Cần JDK 17 trở lên và Android SDK 35.
 adb install app/build/outputs/apk/debug/app-debug.apk
 ```
 
+## Phát hành
+
+Tăng `versionCode` và `versionName` trong `app/build.gradle.kts`, commit, rồi đẩy tag trùng với `versionName`:
+
+```
+git tag v1.0 && git push origin v1.0
+```
+
+GitHub Actions sẽ chạy kiểm thử, build APK đã ký và đăng lên mục Releases. Quy trình cần hai secret trong repo:
+
+- `RELEASE_KEYSTORE_BASE64`: file keystore (alias `release`) mã hóa base64
+- `RELEASE_KEYSTORE_PASSWORD`: mật khẩu của keystore
+
+Hãy sao lưu keystore. Nếu mất, bản mới không thể cài đè lên bản cũ.
+
 ## Khi xe chạy
 
 AAOS che app khi xe di chuyển, và app sẽ dừng đo. App không khai báo `distractionOptimized`.
