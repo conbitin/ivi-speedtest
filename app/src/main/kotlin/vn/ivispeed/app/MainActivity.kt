@@ -296,7 +296,7 @@ class MainActivity : Activity() {
     private fun compareScreen(): View {
         val col = column()
         val error = label("", 16f, Palette.BAD).apply { visibility = View.GONE }
-        val input = field("Mã 16 ký tự từ thiết bị kia", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        val input = field("Mã 16 ký tự", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
         val submit = {
             val s = ShareCode.decode(input.text.toString())
             if (s == null) {
@@ -473,6 +473,7 @@ class MainActivity : Activity() {
     }
 
     private fun row(vararg views: View, height: Int = WRAP_CONTENT, weights: FloatArray? = null) = LinearLayout(this).apply {
+        isBaselineAligned = false
         views.forEachIndexed { i, v ->
             addView(v, LinearLayout.LayoutParams(0, height, weights?.get(i) ?: 1f).apply { if (i > 0) marginStart = dp(12) })
         }
