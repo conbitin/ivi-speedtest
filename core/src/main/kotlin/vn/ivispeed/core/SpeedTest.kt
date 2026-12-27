@@ -22,6 +22,9 @@ data class TestProfile(
     val chunkBytes: Int = 25_000_000,
 )
 
+/** The server refuses more tests for now. [retryAfterSeconds] is null when it did not say for how long. */
+class RateLimitedException(val retryAfterSeconds: Long?) : IOException("HTTP 429")
+
 data class RunResult(val measurement: Measurement, val server: String, val bytesUsed: Long)
 
 /**
@@ -67,6 +70,14 @@ class SpeedTest(
             setRequestProperty("Accept-Encoding", "identity")
         }
 
+    private fun HttpURLConnection.requireOk() {
+        val code = responseCode
+        if (code == 200) return
+        val retryAfter = getHeaderField("Retry-After")?.trim()?.toLongOrNull()
+        disconnect()
+        throw if (code == 429) RateLimitedException(retryAfter) else IOException("HTTP $code")
+    }
+
     /** Host, plus Cloudflare's data centre when there is one: two devices can land on different ones. */
     private fun serverName(): String {
         val host = URL(base).host
@@ -83,9 +94,9 @@ class SpeedTest(
     private fun ping(): Double {
         val c = connect("/__down?bytes=0")
         val start = System.nanoTime()
-        val code = c.responseCode
+        c.responseCode
         val ms = (System.nanoTime() - start) / 1e6
-        if (code != 200) { c.disconnect(); throw IOException("HTTP $code") }
+        c.requireOk()
         c.inputStream.use(::drain) // Read to the end, so the connection is kept for the next ping.
         return ms
     }
@@ -115,6 +126,8 @@ class SpeedTest(
         val load = Load()
         val loadedPings = Collections.synchronizedList(ArrayList<Double>())
         var lastError: IOException? = null
+        // Being limited halfway would otherwise pass for a slow network.
+        var limited: RateLimitedException? = null
         val start = System.nanoTime()
         fun elapsedMs() = (System.nanoTime() - start) / 1_000_000
 
@@ -123,6 +136,9 @@ class SpeedTest(
                 while (!load.stop) {
                     try {
                         transfer(load)
+                    } catch (e: RateLimitedException) {
+                        limited = e
+                        return@worker
                     } catch (e: IOException) {
                         if (!load.stop) { lastError = e; pause(300) }
                     }
@@ -150,6 +166,7 @@ class SpeedTest(
             while (true) {
                 Thread.sleep(100)
                 checkCancelled()
+                limited?.let { throw it }
                 val now = System.nanoTime()
                 val bytes = load.moved.get()
                 val t = elapsedMs()
@@ -202,7 +219,7 @@ class SpeedTest(
     }
 
     private fun downloadChunk(load: Load) = connect("/__down?bytes=${profile.chunkBytes}").tracked(load) {
-        if (responseCode != 200) throw IOException("HTTP $responseCode")
+        requireOk()
         val buf = ByteArray(64 * 1024)
         inputStream.use { input ->
             while (!load.stop) {
@@ -229,7 +246,7 @@ class SpeedTest(
         }
         if (load.stop) { disconnect(); return@tracked }
         out.close()
-        if (responseCode != 200) throw IOException("HTTP $responseCode")
+        requireOk()
         inputStream.use(::drain)
     }
 

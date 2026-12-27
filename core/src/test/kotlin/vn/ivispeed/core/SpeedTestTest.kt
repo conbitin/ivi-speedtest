@@ -6,15 +6,17 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.test.*
 
 class SpeedTestTest {
     private val pool = Executors.newCachedThreadPool()
     private var server: HttpServer? = null
+    private val transfers = AtomicInteger()
 
     /** Moves [bytesPerSecond] on each connection and answers pings after [delayMs]. */
-    private fun serve(bytesPerSecond: Int, delayMs: Long = 0, status: Int = 200): String {
+    private fun serve(bytesPerSecond: Int, delayMs: Long = 0, status: Int = 200, limitAfter: Int = Int.MAX_VALUE): String {
         fun paced(total: Long, step: (Int) -> Int) {
             val start = System.nanoTime()
             var done = 0L
@@ -33,6 +35,11 @@ class SpeedTestTest {
         handle("/__down") { x ->
             val size = x.requestURI.query.substringAfter("bytes=").toLong()
             if (size == 0L) Thread.sleep(delayMs)
+            if (size > 0 && transfers.incrementAndGet() > limitAfter) {
+                x.responseHeaders["Retry-After"] = "3480"
+                x.sendResponseHeaders(429, -1)
+                return@handle
+            }
             x.sendResponseHeaders(status, if (size == 0L) -1 else size)
             if (size > 0) paced(size) { n -> x.responseBody.write(ByteArray(n)); n }
         }
@@ -70,6 +77,13 @@ class SpeedTestTest {
     @Test fun reportsAServerThatRefuses() {
         val e = assertFailsWith<IOException> { SpeedTest(serve(1_000_000, status = 429)).run() }
         assertEquals("HTTP 429", e.message)
+    }
+
+    /** Must fail, not report the slower speed of the connections that are left. */
+    @Test fun failsWhenLimitedHalfway() {
+        val url = serve(2_500_000, limitAfter = 6)
+        val e = assertFailsWith<RateLimitedException> { SpeedTest(url, TestProfile(chunkBytes = 5_000_000)).run() }
+        assertEquals(3480, e.retryAfterSeconds)
     }
 
     @Test fun reportsAServerThatIsNotThere() {

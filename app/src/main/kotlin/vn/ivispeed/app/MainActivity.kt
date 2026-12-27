@@ -27,6 +27,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import vn.ivispeed.core.*
+import java.io.IOException
 import java.net.URI
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -122,18 +123,28 @@ class MainActivity : Activity() {
         render()
         thread(name = "speedtest") {
             try {
-                val results = tests.map { t ->
+                val results = ArrayList<RunResult>()
+                var failure: IOException? = null
+                for (t in tests) {
                     runOnUiThread { if (running != null) running = t }
                     if (stopRequested) throw CancellationException()
-                    t.run()
+                    try {
+                        results += t.run()
+                    } catch (e: IOException) {
+                        // Keep the runs that did finish.
+                        if (results.isEmpty()) throw e
+                        failure = e
+                        break
+                    }
                 }
                 val server = results.last().server
                 val m = medianOf(results.map { it.measurement })
                 val entry = Entry(
                     System.currentTimeMillis(), m, device, link.network, link.detail, server,
-                    ShareCode.serverTag(server), runs, results.sumOf { it.bytesUsed }, false,
+                    ShareCode.serverTag(server), results.size, results.sumOf { it.bytesUsed }, false,
                 )
-                runOnUiThread { if (running != null) { store.add(entry); finishTest(null) } }
+                val note = failure?.let { "Chỉ đo xong ${results.size}/$runs lần. ${explain(it)}" }
+                runOnUiThread { if (running != null) { store.add(entry); finishTest(note) } }
             } catch (_: CancellationException) {
                 // stopTest has already updated the screen.
             } catch (e: Exception) {
@@ -167,7 +178,10 @@ class MainActivity : Activity() {
     }
 
     private fun explain(e: Exception): String = when {
-        e.message == "HTTP 429" -> "Máy chủ đang giới hạn số lần đo. Hãy thử lại sau vài phút hoặc dùng máy chủ riêng."
+        e is RateLimitedException -> {
+            val wait = e.retryAfterSeconds?.let { "sau khoảng ${(it + 59) / 60} phút" } ?: "sau"
+            "Máy chủ đang giới hạn số lần đo. Hãy thử lại $wait, hoặc dùng máy chủ riêng ở mục Máy chủ."
+        }
         e.message?.startsWith("HTTP") == true -> "Máy chủ trả về lỗi ${e.message}."
         else -> "Không đo được: ${e.message ?: e.javaClass.simpleName}"
     }
