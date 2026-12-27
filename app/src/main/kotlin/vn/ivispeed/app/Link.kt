@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import vn.ivispeed.core.Network
 
@@ -21,7 +22,11 @@ data class Link(val network: Network, val detail: String) {
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> Network.ETHERNET
                 else -> Network.UNKNOWN
             }
-            val wifi = if (Build.VERSION.SDK_INT >= 31) caps.transportInfo as? WifiInfo else null
+            val wifi = when {
+                type != Network.WIFI -> null
+                Build.VERSION.SDK_INT >= 31 -> caps.transportInfo as? WifiInfo
+                else -> @Suppress("DEPRECATION") context.getSystemService(WifiManager::class.java)!!.connectionInfo
+            }
             val detail = if (wifi == null) "" else listOfNotNull(
                 when (wifi.frequency) {
                     in 2400..2500 -> "2.4 GHz"

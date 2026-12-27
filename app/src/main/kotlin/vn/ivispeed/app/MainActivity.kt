@@ -187,6 +187,7 @@ class MainActivity : Activity() {
             val wait = e.retryAfterSeconds?.let { "sau khoảng ${(it + 59) / 60} phút" } ?: "sau"
             "Máy chủ đang giới hạn số lần đo. Hãy thử lại $wait, hoặc dùng máy chủ riêng ở mục Máy chủ."
         }
+        e.message == "HTTP 403" -> "Máy chủ từ chối cho app đo trên mạng này. Hãy thử mạng khác, hoặc nhập máy chủ riêng ở mục Máy chủ."
         e.message?.startsWith("HTTP") == true -> "Máy chủ trả về lỗi ${e.message}."
         else -> "Không đo được: ${e.message ?: e.javaClass.simpleName}"
     }

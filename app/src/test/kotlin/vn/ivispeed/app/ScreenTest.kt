@@ -3,6 +3,8 @@ package vn.ivispeed.app
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -111,6 +113,17 @@ class ScreenTest {
     }
 
     @Test @Config(sdk = [35]) fun phoneStopsOnlyWhenHidden() = assertTrue(runsWhilePaused())
+
+    @Test @Config(sdk = [30]) fun wifiDetailsOnAndroid11() {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val caps = ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+        shadowOf(context.getSystemService(WifiManager::class.java).connectionInfo).apply {
+            setFrequency(5180); setRssi(-60); setLinkSpeed(433)
+        }
+        assertEquals(Link(Network.WIFI, "5 GHz · -60 dBm · link 433 Mbps"), Link.current(context))
+    }
 
     @Test fun serverAddresses() {
         assertEquals("https://a.example", normalizeServer(" https://a.example/ "))

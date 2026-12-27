@@ -23,7 +23,7 @@ Nên bật **Đo 3 lần, lấy trung vị**, vì mạng dao động giữa các
 
 ## Máy chủ
 
-Mặc định là `https://speed.cloudflare.com`. Cloudflare giới hạn số lần đo: khi test thực tế, sau 3 lần đo (khoảng 1,1 GB) máy chủ từ chối trong gần một giờ. Hai thiết bị chung một mạng Wi-Fi có thể dùng chung giới hạn này. Nếu cần đo nhiều, hãy dùng máy chủ riêng. Hãy xem điều khoản của Cloudflare trước khi phát hành app rộng rãi.
+Mặc định là `https://speed.cloudflare.com`. Cloudflare giới hạn số lần đo: khi test thực tế, sau 3 lần đo (khoảng 1,1 GB) máy chủ từ chối trong gần một giờ. Hai thiết bị chung một mạng Wi-Fi có thể dùng chung giới hạn này. Nếu cần đo nhiều, hãy dùng máy chủ riêng. Cloudflare cũng có thể trả về HTTP 403 và đòi xác minh trình duyệt, khi đó app không đo được trên mạng đó. Hãy xem điều khoản của Cloudflare trước khi phát hành app rộng rãi.
 
 Để chỉ đo Wi-Fi trên xe, chạy máy chủ riêng trên máy tính cắm dây trong cùng mạng, rồi nhập `http://<IP máy tính>:8080` vào app:
 
