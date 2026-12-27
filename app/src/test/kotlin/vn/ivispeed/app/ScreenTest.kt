@@ -2,6 +2,7 @@ package vn.ivispeed.app
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.ConnectivityManager
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -15,9 +16,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
 import org.robolectric.annotation.GraphicsMode
 import vn.ivispeed.core.*
 import java.io.File
+import java.net.ServerSocket
 
 /** Drives the real activity. Screenshots go to app/build/screens. */
 @RunWith(RobolectricTestRunner::class)
@@ -85,6 +88,29 @@ class ScreenTest {
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         assertTrue(a.texts().any { it.startsWith("Chưa có kết quả") })
     }
+
+    /** Starts a test against a server that never answers, pauses the app, and says whether the test goes on. */
+    private fun runsWhilePaused(): Boolean = ServerSocket(0).use { silent ->
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, ShadowNetworkCapabilities.newInstance())
+        Store(context).server = "http://127.0.0.1:${silent.localPort}"
+        val c = Robolectric.buildActivity(MainActivity::class.java).setup()
+        c.get().click("Bắt đầu đo")
+        assertTrue(c.get().texts().toString(), "Dừng" in c.get().texts())
+        c.pause()
+        val still = "Dừng" in c.get().texts()
+        c.stop()
+        assertTrue("Bắt đầu đo" in c.get().texts())
+        still
+    }
+
+    @Test @Config(sdk = [30], qualifiers = "w1280dp-h720dp-land-car-mdpi")
+    fun carStopsWhenCovered() {
+        shadowOf(context.packageManager).setSystemFeature("android.hardware.type.automotive", true)
+        assertFalse(runsWhilePaused())
+    }
+
+    @Test @Config(sdk = [35]) fun phoneStopsOnlyWhenHidden() = assertTrue(runsWhilePaused())
 
     @Test fun serverAddresses() {
         assertEquals("https://a.example", normalizeServer(" https://a.example/ "))

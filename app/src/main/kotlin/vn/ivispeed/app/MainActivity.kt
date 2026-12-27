@@ -97,7 +97,12 @@ class MainActivity : Activity() {
         render()
     }
 
-    /** Also reached when AAOS covers the app because the car starts moving. */
+    /** AAOS covers the app with a translucent screen when the car moves, so it is paused but never stopped. */
+    override fun onPause() {
+        super.onPause()
+        if (isCar && running != null) stopTest("Đã dừng đo vì ứng dụng bị che hoặc xe đang chạy.")
+    }
+
     override fun onStop() {
         super.onStop()
         if (running != null) stopTest("Đã dừng đo vì ứng dụng không còn hiển thị.")
