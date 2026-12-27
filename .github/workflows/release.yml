@@ -44,4 +44,8 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" ivi-speedtest-*.apk --title "IVI Speedtest ${GITHUB_REF_NAME#v}" --generate-notes
+        run: |
+          # The release is there already when the tag was made on GitHub's "New release" page.
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --title "IVI Speedtest ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" ivi-speedtest-*.apk --clobber
