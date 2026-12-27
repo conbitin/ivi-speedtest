@@ -9,7 +9,8 @@ import vn.ivispeed.core.Network
 import vn.ivispeed.core.ShareCode
 import vn.ivispeed.core.Shared
 
-const val DEFAULT_SERVER = "https://speed.cloudflare.com"
+/** M-Lab, near the user. "mlab:sin02" picks one site; anything else is the URL of a private server. */
+const val DEFAULT_SERVER = "mlab"
 
 /** One line of history: measured here, or typed in from another device's code. */
 data class Entry(
@@ -35,6 +36,11 @@ class Store(context: Context) {
     var server: String
         get() = prefs.getString("server", DEFAULT_SERVER)!!
         set(v) = prefs.edit().putString("server", v).apply()
+
+    /** M-Lab publishes results and IP addresses, so the user has to agree first. */
+    var mlabConsent: Boolean
+        get() = prefs.getBoolean("mlabConsent", false)
+        set(v) = prefs.edit().putBoolean("mlabConsent", v).apply()
 
     var threeRuns: Boolean
         get() = prefs.getBoolean("threeRuns", false)

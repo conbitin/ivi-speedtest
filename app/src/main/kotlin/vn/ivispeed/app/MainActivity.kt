@@ -45,7 +45,8 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var gauge: GaugeView
     private var tab = Tab.TEST
-    private var running: SpeedTest? = null
+    private var running: SpeedRunner? = null
+    private var askingConsent = false
     @Volatile private var stopRequested = false
     private var message: String? = null
 
@@ -114,13 +115,16 @@ class MainActivity : Activity() {
         val link = Link.current(this)
         if (link == null) { message = "Thiết bị chưa có kết nối mạng."; render(); return }
         val runs = if (store.threeRuns) 3 else 1
-        val url = store.server
+        val server = store.server
+        if (isMlab(server) && !store.mlabConsent) { askingConsent = true; render(); return }
         message = null
         stopRequested = false
         val tests = List(runs) { i ->
-            SpeedTest(url) { phase, fraction, value ->
+            val progress = { phase: Phase, fraction: Float, value: Double ->
                 runOnUiThread { if (running != null) showProgress(phase, fraction, value, i + 1, runs) }
             }
+            if (isMlab(server)) Ndt7Test(server.substringAfter(':', "").ifEmpty { null }, onProgress = progress)
+            else SpeedTest(server, onProgress = progress)
         }
         running = tests[0]
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -142,11 +146,11 @@ class MainActivity : Activity() {
                         break
                     }
                 }
-                val server = results.last().server
+                val measuredBy = results.last().server
                 val m = medianOf(results.map { it.measurement })
                 val entry = Entry(
-                    System.currentTimeMillis(), m, device, link.network, link.detail, server,
-                    ShareCode.serverTag(server), results.size, results.sumOf { it.bytesUsed }, false,
+                    System.currentTimeMillis(), m, device, link.network, link.detail, measuredBy,
+                    ShareCode.serverTag(measuredBy), results.size, results.sumOf { it.bytesUsed }, false,
                 )
                 val note = failure?.let { "Chỉ đo xong ${results.size}/$runs lần. ${explain(it)}" }
                 runOnUiThread { if (running != null) { store.add(entry); finishTest(note) } }
@@ -185,7 +189,8 @@ class MainActivity : Activity() {
     private fun explain(e: Exception): String = when {
         e is RateLimitedException -> {
             val wait = e.retryAfterSeconds?.let { "sau khoảng ${(it + 59) / 60} phút" } ?: "sau"
-            "Máy chủ đang giới hạn số lần đo. Hãy thử lại $wait, hoặc dùng máy chủ riêng ở mục Máy chủ."
+            if (isMlab(store.server)) "M-Lab đang quá tải, hoặc thiết bị đã đo quá 40 lần trong ngày. Hãy thử lại sau, hoặc dùng máy chủ riêng ở mục Máy chủ."
+            else "Máy chủ đang giới hạn số lần đo. Hãy thử lại $wait, hoặc dùng máy chủ riêng ở mục Máy chủ."
         }
         e.message == "HTTP 403" -> "Máy chủ từ chối cho app đo trên mạng này. Hãy thử mạng khác, hoặc nhập máy chủ riêng ở mục Máy chủ."
         e.message?.startsWith("HTTP") == true -> "Máy chủ trả về lỗi ${e.message}."
@@ -201,11 +206,12 @@ class MainActivity : Activity() {
         (gauge.parent as? ViewGroup)?.removeView(gauge)
         root.addView(tabBar())
         root.addView(
-            when (tab) {
-                Tab.TEST -> testScreen()
-                Tab.HISTORY -> historyScreen()
-                Tab.COMPARE -> compareScreen()
-                Tab.SERVER -> serverScreen()
+            when {
+                askingConsent -> consentScreen()
+                tab == Tab.TEST -> testScreen()
+                tab == Tab.HISTORY -> historyScreen()
+                tab == Tab.COMPARE -> compareScreen()
+                else -> serverScreen()
             },
             LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f),
         )
@@ -218,6 +224,7 @@ class MainActivity : Activity() {
             addView(
                 button(t.label, if (on) Palette.CARD else Palette.BG, if (on) Palette.DOWN else Palette.MUTED) {
                     hideKeyboard()
+                    askingConsent = false
                     tab = t
                     render()
                 }.apply { isSelected = on; isEnabled = running == null || on; alpha = if (isEnabled) 1f else 0.4f },
@@ -225,6 +232,24 @@ class MainActivity : Activity() {
             )
         }
     }
+
+    private fun consentScreen(): View = scroll(column().apply {
+        addView(label("Trước khi đo với M-Lab", 24f, Palette.TEXT))
+        addView(label(
+            "App đo bằng máy chủ của Measurement Lab (M-Lab), một dự án mở về chất lượng mạng.\n\n" +
+                "Với mỗi lần đo, M-Lab lưu và công khai vĩnh viễn kết quả cùng địa chỉ IP công cộng của bạn. Ai cũng xem được dữ liệu này. " +
+                "App không gửi tên, vị trí hay mã thiết bị.\n\n" +
+                "Chính sách của M-Lab: measurementlab.net/privacy\n" +
+                "Chính sách của app: github.com/conbitin/ivi-speedtest, file PRIVACY.md\n\n" +
+                "Nếu không đồng ý, bạn có thể dùng máy chủ riêng ở mục Máy chủ.",
+            18f, Palette.MUTED,
+        ), spaced())
+        addView(row(
+            button("Đồng ý và đo", Palette.DOWN, Palette.BG) { store.mlabConsent = true; askingConsent = false; startTest() },
+            button("Không đồng ý", Palette.TRACK, Palette.TEXT) { askingConsent = false; render() },
+            height = touch,
+        ), spaced())
+    })
 
     private fun testScreen(): View {
         val last = store.entries.firstOrNull { !it.imported }
@@ -391,7 +416,7 @@ class MainActivity : Activity() {
         fun save(text: String) {
             val url = normalizeServer(text)
             if (url == null) {
-                status.text = "Địa chỉ không hợp lệ. Ví dụ: http://192.168.1.10:8080"
+                status.text = "Địa chỉ không hợp lệ. Ví dụ: mlab, mlab:sin02 hoặc http://192.168.1.10:8080"
                 status.setTextColor(Palette.BAD)
             } else {
                 store.server = url
@@ -410,7 +435,7 @@ class MainActivity : Activity() {
             height = touch,
         ), spaced())
         col.addView(status, spaced())
-        col.addView(label("Dùng cùng một máy chủ trên cả hai thiết bị. Để chỉ đo Wi-Fi trên xe, hãy chạy tools/server.py trên máy tính cắm dây trong cùng mạng rồi nhập địa chỉ của máy đó.", 16f, Palette.MUTED), spaced())
+        col.addView(label("\"mlab\" là máy chủ M-Lab gần bạn. Nếu hai thiết bị được đưa tới hai điểm đo khác nhau, hãy nhập mã điểm đo ghi trong kết quả lên cả hai máy, ví dụ mlab:sin02.\n\nĐể chỉ đo Wi-Fi trên xe, hãy chạy tools/server.py trên máy tính cắm dây trong cùng mạng rồi nhập địa chỉ của máy đó.", 16f, Palette.MUTED), spaced())
         return scroll(col)
     }
 
@@ -502,9 +527,12 @@ class MainActivity : Activity() {
     private companion object { const val NOISE_PERCENT = 10 }
 }
 
-/** Accepts "192.168.1.10:8080" as well as a full URL. Returns null when it is not a server address. */
+fun isMlab(server: String) = server == "mlab" || server.startsWith("mlab:")
+
+/** Accepts "mlab", "mlab:sin02", "192.168.1.10:8080" as well as a full URL. Returns null when it is not a server address. */
 fun normalizeServer(text: String): String? {
     val t = text.trim().trimEnd('/')
+    if (Regex("mlab(:[a-z]{3}\\d{2,})?", RegexOption.IGNORE_CASE).matches(t)) return t.lowercase()
     val url = if ("://" in t) t else "http://$t"
     val uri = runCatching { URI(url) }.getOrNull() ?: return null
     return url.takeIf { (uri.scheme == "http" || uri.scheme == "https") && !uri.host.isNullOrEmpty() }

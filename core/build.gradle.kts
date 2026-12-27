@@ -6,4 +6,8 @@ java {
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
-dependencies { testImplementation(kotlin("test-junit")) }
+dependencies {
+    compileOnly("org.json:json:20240303") // Part of Android itself.
+    testImplementation("org.json:json:20240303")
+    testImplementation(kotlin("test-junit"))
+}

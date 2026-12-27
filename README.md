@@ -12,18 +12,25 @@ Nên bật **Đo 3 lần, lấy trung vị**, vì mạng dao động giữa các
 
 ## Cách đo
 
-| Chỉ số | Cách tính |
-| --- | --- |
-| Tải xuống, tải lên | 6 kết nối song song trong 10 giây, bỏ 2 giây đầu, lấy số byte chia thời gian |
-| Ping | Trung vị của 20 yêu cầu HTTP trên kết nối đã mở |
-| Jitter | Trung bình chênh lệch giữa hai lần ping liền nhau |
-| Ping khi tải | Trung vị ping trong lúc đang tải xuống hoặc tải lên |
+| Chỉ số | M-Lab | Máy chủ riêng |
+| --- | --- | --- |
+| Tải xuống | 1 kết nối, 10 giây, bỏ 2 giây đầu | 6 kết nối, 10 giây, bỏ 2 giây đầu |
+| Tải lên | Như trên, tính theo số byte máy chủ báo đã nhận | Như trên, tính theo số byte đã gửi |
+| Ping, jitter | 10 ping WebSocket khi mạng rảnh | 20 yêu cầu HTTP trên kết nối đã mở |
+| Ping khi tải | Độ trễ TCP do máy chủ đo | Ping HTTP trong lúc tải |
+
+Ping là trung vị, jitter là trung bình chênh lệch giữa hai lần ping liền nhau. Vì hai cách đo khác nhau, chỉ so sánh các kết quả đo với cùng một loại máy chủ.
 
 Ở 100 Mbps cho cả hai chiều, mỗi lần đo tốn khoảng 250 MB.
 
 ## Máy chủ
 
-Mặc định là `https://speed.cloudflare.com`. Cloudflare giới hạn số lần đo: khi test thực tế, sau 3 lần đo (khoảng 1,1 GB) máy chủ từ chối trong gần một giờ. Hai thiết bị chung một mạng Wi-Fi có thể dùng chung giới hạn này. Nếu cần đo nhiều, hãy dùng máy chủ riêng. Cloudflare cũng có thể trả về HTTP 403 và đòi xác minh trình duyệt, khi đó app không đo được trên mạng đó. Hãy xem điều khoản của Cloudflare trước khi phát hành app rộng rãi.
+Mặc định là `mlab`: máy chủ gần nhất của [M-Lab](https://www.measurementlab.net/), đo bằng giao thức ndt7. Một số điều cần biết:
+
+- M-Lab công khai kết quả và địa chỉ IP công cộng. App xin đồng ý trước lần đo đầu tiên. Xem [PRIVACY.md](PRIVACY.md).
+- Mỗi thiết bị được đo tối đa 40 lần một ngày.
+- Nếu dùng cho mục đích thương mại, hãy liên hệ M-Lab để đóng góp cho nền tảng. Xem [quy định sử dụng](https://www.measurementlab.net/aup/).
+- Hai thiết bị có thể được đưa tới hai điểm đo khác nhau. Khi đó, nhập cùng một mã điểm đo trên cả hai máy, ví dụ `mlab:sin02`.
 
 Để chỉ đo Wi-Fi trên xe, chạy máy chủ riêng trên máy tính cắm dây trong cùng mạng, rồi nhập `http://<IP máy tính>:8080` vào app:
 

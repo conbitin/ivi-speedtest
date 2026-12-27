@@ -34,3 +34,5 @@ fun medianOf(runs: List<Measurement>): Measurement {
         pickMeasured { it.loadedDownMs }, pickMeasured { it.loadedUpMs },
     )
 }
+
+internal fun mbps(bytes: Long, nanos: Long) = if (nanos <= 0) 0.0 else bytes * 8_000.0 / nanos

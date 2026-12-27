@@ -125,8 +125,24 @@ class ScreenTest {
         assertEquals(Link(Network.WIFI, "5 GHz · -60 dBm · link 433 Mbps"), Link.current(context))
     }
 
+    @Test @Config(sdk = [30], qualifiers = "w1280dp-h720dp-land-car-mdpi")
+    fun asksBeforeMlab() {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, ShadowNetworkCapabilities.newInstance())
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        a.click("Bắt đầu đo")
+        assertTrue("Dừng" !in a.texts())
+        a.shot("car-consent")
+        a.click("Không đồng ý")
+        assertFalse(Store(context).mlabConsent)
+        assertTrue("Bắt đầu đo" in a.texts())
+    }
+
     @Test fun serverAddresses() {
         assertEquals("https://a.example", normalizeServer(" https://a.example/ "))
+        assertEquals("mlab", normalizeServer("MLab"))
+        assertEquals("mlab:sin02", normalizeServer("mlab:SIN02"))
+        assertEquals("http://mlab.example", normalizeServer("mlab.example"))
         assertNull(normalizeServer("ftp://a.example"))
         assertNull(normalizeServer(""))
         assertNull(normalizeServer("two words"))

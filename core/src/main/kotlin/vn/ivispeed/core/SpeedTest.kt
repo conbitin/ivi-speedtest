@@ -27,6 +27,12 @@ class RateLimitedException(val retryAfterSeconds: Long?) : IOException("HTTP 429
 
 data class RunResult(val measurement: Measurement, val server: String, val bytesUsed: Long)
 
+interface SpeedRunner {
+    /** Blocks for the whole test. Throws [IOException] on failure, [CancellationException] on [cancel]. */
+    fun run(): RunResult
+    fun cancel()
+}
+
 /**
  * Measures against any server offering `GET /__down?bytes=N` and `POST /__up`
  * (Cloudflare's speed test, or tools/server.py on your own machine).
@@ -38,17 +44,16 @@ class SpeedTest(
     baseUrl: String,
     private val profile: TestProfile = TestProfile(),
     private val onProgress: (phase: Phase, fraction: Float, value: Double) -> Unit = { _, _, _ -> },
-) {
+) : SpeedRunner {
     private val base = baseUrl.trimEnd('/')
     private val open: MutableSet<HttpURLConnection> =
         Collections.newSetFromMap(ConcurrentHashMap<HttpURLConnection, Boolean>())
     private val bytesUsed = AtomicLong()
     @Volatile private var cancelled = false
 
-    fun cancel() { cancelled = true }
+    override fun cancel() { cancelled = true }
 
-    /** Blocks for the whole test. Throws [IOException] on failure, [CancellationException] on [cancel]. */
-    fun run(): RunResult {
+    override fun run(): RunResult {
         val server = serverName()
         val pings = idleLatency()
         val jitter = pings.zipWithNext { a, b -> abs(a - b) }.average().takeIf { !it.isNaN() } ?: 0.0
@@ -191,8 +196,6 @@ class SpeedTest(
         if (endBytes == warmBytes) throw lastError ?: IOException("Mất kết nối khi đang đo")
         return mbps(endBytes - warmBytes, endAt - warmAt) to median(loadedPings.toList())
     }
-
-    private fun mbps(bytes: Long, nanos: Long) = if (nanos <= 0) 0.0 else bytes * 8_000.0 / nanos
 
     private fun worker(body: () -> Unit) = Thread {
         try {
